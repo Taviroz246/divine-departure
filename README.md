@@ -18,4 +18,4 @@ An offline idle RPG made with anime heroes, yokai and Japanese folklore. While e
 - **iPhone / iPad:** open the link in Safari once → Share → Add to Home Screen.
 - **Android / PC:** open in Chrome → menu → Install app.
 
-v1 uses placeholder art drawn in code to test every system. Painted art comes later.
+v1.1: pixel art (heroes, yokai, Beings, chapter backgrounds, pixel font), revive timers, x1/x5/x10/x20 buying.
