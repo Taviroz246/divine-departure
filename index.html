@@ -65,11 +65,11 @@ html,body{margin:0;height:100%;background:#070d13;color:#f1e9d8;font-family:syst
 #stagebar .prog{background:#2a1608;border:1px solid #1a0d05}
 #top img,.ic{image-rendering:pixelated;height:18px;vertical-align:-3px}
 #panel{background:#2b1a10;border-top:0}
-#tabs{gap:3px;padding:4px 4px 0}
+#tabs{gap:4px;padding:6px 6px 2px;background:#2b1a10}
 #tabs button{background:url(art/ui_tab_off.png) center/100% 100% no-repeat;image-rendering:pixelated;color:#f3dfb3;border:0;text-shadow:0 1px 0 #000;box-shadow:none}
-#tabs button.on{background-image:url(art/ui_tab_on.png);color:#4a2400;text-shadow:0 1px 0 #ffe9a0;box-shadow:none}
+#tabs button.on{background:url(art/ui_tab_on.png) center/100% 100% no-repeat;color:#4a2400;text-shadow:0 1px 0 #ffe9a0;box-shadow:none}
 #buyx button{background:#1b3346;border:2px solid #0c1824;box-shadow:0 0 0 1px #2f4b68;color:#dfeaf2}
-#buyx button.on{background:url(art/ui_btn_sq.png) center/100% 100%;image-rendering:pixelated;border-color:#b8860b;color:#3a1d00}
+#buyx button.on{background:linear-gradient(#ffd45c,#e9a91c);border-color:#5a3a12;box-shadow:0 0 0 1px #c9a227;color:#3a1d00}
 .row{background:#16283a;border:2px solid #2f4b68;box-shadow:inset 0 0 0 2px #0c1824,0 2px 0 #0a0604;padding:7px;border-radius:3px}
 .row .nm{color:#fdf2d8}.row .sub{color:#a9bccb}
 .row canvas{border:2px solid #2f4b68;background:#0d1a26;border-radius:2px}
@@ -92,6 +92,8 @@ html,body{margin:0;height:100%;background:#070d13;color:#f1e9d8;font-family:syst
 #tut p{margin:0 0 6px}#tut .btn{min-width:90px;padding:4px}#tutskip{display:block;margin:6px auto 0;background:none;border:0;color:#c9b28a;font-size:11px;text-decoration:underline}
 .tut-hl{outline:3px solid #ffd45c!important;outline-offset:2px;animation:tutp 1s ease-in-out infinite;position:relative;z-index:12}
 @keyframes tutp{50%{outline-color:#fff6c2}}
+.btn.on{border-image-source:url(art/ui_btn_gold_off.png);color:#173d17;text-shadow:0 1px 0 #c8f0b0;filter:hue-rotate(60deg) saturate(1.2)}
+.btn.pur{color:#2a0f4a;text-shadow:0 1px 0 #e6d4ff;filter:hue-rotate(230deg) saturate(.9)}
 </style>
 </head>
 <body>
@@ -747,7 +749,7 @@ function render(){const L=$('list');const st=L.scrollTop;L.innerHTML='';const r=
   if(!Object.keys(r.heroes).length)L.insertAdjacentHTML('beforeend','<div class="note">Unlock heroes in the Heroes tab first.</div>');}
  if(ui.tab==='beings'){
   L.insertAdjacentHTML('beforeend',`<div class="note">Multidimensional Beings float above the battle. Their attacks scale with your team, and their skills are huge but slow. ${S.prest?'':'<b>Prestige once in the Rift tab to earn your first Rift Crystal.</b>'} You have <b style="color:#b98cff">◆ ${S.crystals}</b>. Each Being costs 1 Crystal to unlock; extra Crystals level up a Being (+25% power, −8% cooldown). Taps charge the skill bar faster.</div>`);
-  BEINGS.forEach(b=>{const lv=S.beings[b.id]||0;const eq=S.being===b.id;let html=`<div class="info"><div class="nm" style="color:${b.col}">${b.kanji} ${b.name}${lv?' · Lv '+lv:''}</div><div class="sub">⚔ ${b.atk}<br>★ <b>${b.skill}</b> (${lv?Math.round(b.cd*Math.pow(.92,lv-1)):b.cd}s): ${b.sd}<br>✧ Passive: ${b.perk}</div></div>`;
+  BEINGS.forEach(b=>{const lv=S.beings[b.id]||0;const eq=S.being===b.id;let html=`<div class="info"><div class="nm" style="color:${b.col}">${b.name}${lv?' · Lv '+lv:''}</div><div class="sub">⚔ ${b.atk}<br>★ <b>${b.skill}</b> (${lv?Math.round(b.cd*Math.pow(.92,lv-1)):b.cd}s): ${b.sd}<br>✧ Passive: ${b.perk}</div></div>`;
    const d=document.createElement('div');d.className='row'+(lv?'':' locked');d.innerHTML=html;d.prepend(beingIcon(b.id));const col=document.createElement('div');col.style.cssText='display:flex;flex-direction:column;gap:4px';
    if(!lv){col.innerHTML=btn('Unlock','◆ 1',S.crystals<1,'pur');col.firstChild.onclick=()=>{if(S.crystals<1)return;S.crystals--;S.beings[b.id]=1;if(!S.being)S.being=b.id;SFX.mile();toast(b.name+' answers your call!');being.charge=0;ui.dirty=true;save();};}
    else{col.innerHTML=btn(eq?'Active':'Equip',null,false,eq?'on':'grey')+btn('Level up','◆ 1',S.crystals<1,'pur');col.children[0].onclick=()=>{S.being=b.id;being.charge=0;ui.dirty=true;save();};col.children[1].onclick=()=>{if(S.crystals<1)return;S.crystals--;S.beings[b.id]++;SFX.mile();burst(being.x,being.y,b.col,40,5);ui.dirty=true;save();};}
