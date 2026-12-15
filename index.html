@@ -83,6 +83,15 @@ html,body{margin:0;height:100%;background:#070d13;color:#f1e9d8;font-family:syst
 .slot{color:#e8c27a}.slot canvas{border-radius:0;border-color:#8a5a2a;background:#3b2a1a}
 .slot.front canvas{border-color:#e8b04a}
 #pbtn{position:absolute;right:6px;top:6px;width:52px;height:52px;padding:0;border:0;background:none;cursor:pointer}#pbtn img{width:100%;height:100%;image-rendering:pixelated}#pbtn.ready{animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{0%,100%{transform:scale(1);filter:drop-shadow(0 0 2px #b48cff)}50%{transform:scale(1.08);filter:drop-shadow(0 0 8px #c79bff)}}
+#story{position:absolute;inset:0;z-index:20;background:#05020a;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer}
+#scv{width:100%;max-height:65%;aspect-ratio:200/260;image-rendering:pixelated;object-fit:contain}
+#sbox{width:92%;min-height:96px;margin-top:8px;background:#3b2414;border:10px solid transparent;border-image:url(art/ui_frame.png) 30 fill / 10px stretch;image-rendering:pixelated;color:#fdf2d8;font-size:15px;line-height:1.45;padding:6px;text-align:center}
+#sbox:empty{display:none}#sbox small{color:#c9b28a;font-size:11px}
+#sskip{position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;background:#3b2414;color:#f3dfb3;border:2px solid #8a5a2a;padding:4px 10px;font-weight:700}
+#tut{position:absolute;left:4%;width:92%;z-index:15;display:none;background:#3b2414;border:10px solid transparent;border-image:url(art/ui_frame.png) 30 fill / 10px stretch;image-rendering:pixelated;color:#fdf2d8;padding:6px;text-align:center;font-size:14px;line-height:1.4;pointer-events:auto;box-shadow:0 4px 20px #000a}
+#tut p{margin:0 0 6px}#tut .btn{min-width:90px;padding:4px}#tutskip{display:block;margin:6px auto 0;background:none;border:0;color:#c9b28a;font-size:11px;text-decoration:underline}
+.tut-hl{outline:3px solid #ffd45c!important;outline-offset:2px;animation:tutp 1s ease-in-out infinite;position:relative;z-index:12}
+@keyframes tutp{50%{outline-color:#fff6c2}}
 </style>
 </head>
 <body>
@@ -179,24 +188,58 @@ const HB={};HEROES.forEach(h=>HB[h.id]=h);
 function teamDps(){let d=0;for(const id of S.run.team){const L=id==='hiro'?1:(S.run.heroes[id]||0);if(!L)continue;d+=heroAtk(id,L)*(id==='hiro'?1:HB[id].rate);}return d*spdMult();}
 function slotsMax(){return 5+(S.best>=100?1:0)+(S.best>=200?1:0);}
 
-// ================= AUDIO =================
-let AC=null;function ac(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC;}
-function tone(f,d,type='square',v=.06,slide=0,delay=0){if(!S.sound)return;const a=ac();if(!a)return;const t=a.currentTime+delay;const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(20,f*slide),t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d+.02);}
-function noise(d,v=.08,delay=0,lp=2000){if(!S.sound)return;const a=ac();if(!a)return;const t=a.currentTime+delay;const b=a.createBuffer(1,a.sampleRate*d,a.sampleRate);const x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*(1-i/x.length);const s=a.createBufferSource();s.buffer=b;const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=lp;const g=a.createGain();g.gain.value=v;s.connect(f).connect(g).connect(a.destination);s.start(t);}
+// ================= AUDIO (v2.4: natural SFX + gamelan music) =================
+let AC=null,MASTER=null,SFXB=null,MUSB=null,NBUF=null;
+function ac(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();const comp=AC.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;MASTER=AC.createGain();MASTER.gain.value=.9;MASTER.connect(comp).connect(AC.destination);SFXB=AC.createGain();SFXB.connect(MASTER);MUSB=AC.createGain();MUSB.gain.value=S.music===false?0:.55;MUSB.connect(MASTER);const n=AC.sampleRate*2;NBUF=AC.createBuffer(1,n,AC.sampleRate);const d=NBUF.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();if(AC&&!musicOn&&S.music!==false)startMusic();return AC;}
+function env(g,t,a,v,d){g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+d);}
+// soft oscillator (old digital calls now use rounder waves)
+function tone(f,d,type='triangle',v=.06,slide=0,delay=0,bus){if(!S.sound&&!bus)return;const a=ac();if(!a)return;const t=a.currentTime+delay;const o=a.createOscillator(),g=a.createGain();o.type=type==='square'||type==='sawtooth'?'triangle':type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(20,f*slide),t+d);env(g,t,.004,v,d);o.connect(g).connect(bus||SFXB);o.start(t);o.stop(t+d+.05);}
+function noise(d,v=.08,delay=0,lp=2000,type='lowpass',to=0,Q=.8){if(!S.sound)return;const a=ac();if(!a)return;const t=a.currentTime+delay;const s=a.createBufferSource();s.buffer=NBUF;const f=a.createBiquadFilter();f.type=type;f.frequency.setValueAtTime(lp,t);f.Q.value=Q;if(to)f.frequency.exponentialRampToValueAtTime(to,t+d);const g=a.createGain();env(g,t,.003,v,d);s.connect(f).connect(g).connect(SFXB);s.start(t,Math.random());s.stop(t+d+.05);}
+// metallic ring (blade, coin, gamelan) with inharmonic partials
+function metal(f,d,v,delay=0,parts=[1,2.76,5.4],bus){if(!S.sound&&!bus)return;const a=ac();if(!a)return;const t=a.currentTime+delay;parts.forEach((p,i)=>{const o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.value=f*p;env(g,t,.002,v/(i+1),d/(1+i*.6));o.connect(g).connect(bus||SFXB);o.start(t);o.stop(t+d+.05);});}
+function thump(f=110,d=.18,v=.25,delay=0){tone(f,d,'sine',v,.45,delay);}
 const SFX={
- hit:()=>{noise(.06,.05,0,2500);},
- tap:()=>{tone(520+Math.random()*80,.06,'square',.035,.5);noise(.04,.04,0,3500);},
- crit:()=>{tone(880,.12,'sawtooth',.05,.4);noise(.1,.08,0,5000);},
- coin:()=>{tone(1320,.05,'square',.03);tone(1760,.08,'square',.03,1,.05);},
- lvl:()=>{[523,659,784].forEach((f,i)=>tone(f,.09,'triangle',.06,1,i*.05));},
- mile:()=>{[523,659,784,1047,1319].forEach((f,i)=>tone(f,.14,'triangle',.07,1,i*.06));},
- skill:()=>{tone(300,.25,'sawtooth',.05,2.2);noise(.2,.05,0,1500);},
- boss:()=>{tone(110,.6,'sawtooth',.07,.5);tone(82,.8,'square',.05,.7,.1);},
- win:()=>{[392,523,659,784,1047].forEach((f,i)=>tone(f,.18,'triangle',.07,1,i*.08));},
- gong:()=>{tone(98,1.6,'sine',.18,.9);tone(147,1.4,'sine',.08,.95);noise(.5,.06,0,800);},
- rift:()=>{tone(60,2.2,'sawtooth',.08,4);noise(2,.07,0,600);[262,330,392,523,659,784,1047].forEach((f,i)=>tone(f,.4,'sine',.06,1,1.4+i*.09));},
- die:()=>{tone(300,.3,'triangle',.05,.3);},
+ whoosh:()=>noise(.13,.12,0,600,'bandpass',3200,1.2),
+ blade:()=>{noise(.12,.12,0,700,'bandpass',3500,1.4);metal(2400+Math.random()*300,.25,.025,.05,[1,1.5,2.9]);thump(160,.06,.08,.05);},
+ hit:()=>{thump(120+Math.random()*30,.1,.14);noise(.06,.06,0,900);},
+ tap:()=>{noise(.09,.1,0,800,'bandpass',3000,1.3);thump(140,.08,.12,.04);},
+ crit:()=>{noise(.12,.14,0,900,'bandpass',4200,1.2);metal(1900,.45,.06,.04,[1,2.76,5.4,8.9]);thump(90,.15,.2,.04);},
+ smash:()=>{thump(70,.3,.35);noise(.25,.14,0,500);},
+ claw:()=>{noise(.08,.1,0,2000,'highpass');noise(.08,.08,.06,2400,'highpass');},
+ punch:()=>{thump(95,.14,.3);noise(.05,.1,0,1200);},
+ arrow:()=>{noise(.1,.08,0,2500,'bandpass',6000,2);},
+ arrowHit:()=>{thump(200,.05,.12);noise(.04,.06,0,1800);},
+ magic:()=>{tone(880,.35,'sine',.04,1.5);tone(1320,.3,'sine',.025,1.5,.03);noise(.25,.04,0,3000,'bandpass',6000,3);},
+ fire:()=>{noise(.35,.12,0,300,'lowpass',1500);thump(80,.2,.15);},
+ coin:()=>{metal(2093,.18,.035,0,[1,2.4]);metal(2637,.22,.03,.06,[1,2.4]);},
+ lvl:()=>{[0,2,4].forEach((n,i)=>metal(SL(n+5),.5,.05,i*.06,[1,2.76]));},
+ mile:()=>{[0,1,2,3,5].forEach((n,i)=>metal(SL(n+5),.7,.06,i*.07,[1,2.76]));gongHit(.12);},
+ skill:()=>{noise(.25,.1,0,400,'bandpass',2500,1);metal(SL(7),.6,.05,.05,[1,2.76]);},
+ boss:()=>{gongHit(.35);thump(60,.6,.3,.05);[0,.25,.5].forEach(d=>kendang(d,.25));},
+ win:()=>{[0,2,4,5,7].forEach((n,i)=>metal(SL(n+5),.8,.06,i*.1,[1,2.76]));gongHit(.25,.5);},
+ gong:()=>gongHit(.4),
+ die:()=>{thump(90,.3,.18);noise(.2,.06,0,400);},
+ rift:()=>{noise(2.2,.08,0,200,'lowpass',2000);tone(55,2.2,'sine',.15,2.5);[0,1,2,3,4,5,6].forEach(i=>metal(SL(i+5),.9,.04,1.3+i*.09,[1,2.76]));gongHit(.35,1.2);},
 };
+function gongHit(v=.3,delay=0,bus){metal(82,3.2,v,delay,[1,1.48,2.02,2.74],bus);}
+function kendang(delay=0,v=.2,bus){const a=ac();if(!a||(!S.sound&&!bus))return;const t=a.currentTime+delay;const o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.setValueAtTime(170,t);o.frequency.exponentialRampToValueAtTime(70,t+.18);env(g,t,.003,v,.22);o.connect(g).connect(bus||SFXB);o.start(t);o.stop(t+.3);}
+// slendro-like scale (5 notes per octave, ~240 cents apart)
+function SL(n){return 196*Math.pow(2,(n*240)/1200);}
+// ---- procedural gamelan background music ----
+let musicOn=false,musT=0,musStep=0,musTimer=null;
+const BAL=[[2,3,2,1,3,5,3,2,5,6,5,3,2,1,2,0],[5,3,5,6,7,6,5,3,2,3,5,3,2,1,2,0]];
+function startMusic(){if(musicOn||!AC)return;musicOn=true;musT=AC.currentTime+.1;musStep=0;musTimer=setInterval(schedMusic,120);}
+function stopMusic(){musicOn=false;clearInterval(musTimer);}
+function schedMusic(){if(!AC)return;const beat=(bossTimer>0?.38:.5);while(musT<AC.currentTime+.6){const i=musStep%16,ph=Math.floor(musStep/16)%2;const n=BAL[ph][i];
+  const tt=musT-AC.currentTime;
+  if(S.music!==false){metal(SL(n+5),1.1,.05,tt,[1,2.76],MUSB);// saron
+   if(i%2===1)metal(SL(n+10),.35,.025,tt,[1,2.76],MUSB);// bonang above
+   metal(SL(n+10),.3,.018,tt+beat/2,[1,2.76],MUSB);
+   if(i%4===3)metal(SL(n),1.4,.05,tt,[1,2.02],MUSB);// kenong
+   if(i===15)gongHit(.18,tt,MUSB);
+   if(i%2===0)kendang(tt+beat*.75,.06,MUSB);}
+  musT+=beat;musStep++;}}
+function setMusic(on){S.music=on;if(MUSB)MUSB.gain.value=on?.55:0;save();}
 
 // ================= BATTLE =================
 let heroesF=[],enemies=[],parts=[],texts=[],beams=[],fx={lucky:0,drum:0,hex:0,provoke:0};
@@ -312,24 +355,24 @@ const ATK={hiro:{m:'slash',col:'#ffffff'},ren:{m:'slash2',col:'#ff8a8a'},tetsu:{
  sakura:{p:'rice',dur:.42,col:'#f4d03f'},akari:{p:'glyph',dur:.48,col:'#ff7a1a'},daichi:{p:'wave',dur:.45,col:'#f7dc6f'},yuki:{p:'orb',dur:.45,col:'#85c1e9'},sora:{p:'arrow',dur:.2,col:'#fff3b0'},kuro:{p:'tendril',dur:.32,col:'#9b59b6'},fumi:{p:'coin',dur:.42,col:'#f4d03f'}};
 let projs=[];
 function heroAttack(h,e,d,crit){const A=ATK[h.id]||ATK.hiro;const hit=()=>{const t=e.dead?frontEnemy():e;if(!t)return;dmgE(t,d,{crit,quiet:!crit&&Math.random()<.5});hitFx(h.id,t,A,crit);};
- if(A.m){h.dash=0;h.hitDone=0;h.dtx=e.x;h.onHit=hit;tone(180+Math.random()*40,.05,'triangle',.03,2);}
- else{h.lunge=.8;projs.push({k:A.p,h,x0:h.x+12,y0:h.y-8,e,t:0,dur:A.dur,col:A.col,hit});if(A.p==='arrow')tone(900,.06,'square',.025,.5);else if(A.p==='coin')tone(1500,.04,'square',.02);else if(A.p==='wave')tone(220,.12,'sine',.06,.9);}}
+ if(A.m){h.dash=0;h.hitDone=0;h.dtx=e.x;h.onHit=hit;SFX.whoosh();}
+ else{h.lunge=.8;projs.push({k:A.p,h,x0:h.x+12,y0:h.y-8,e,t:0,dur:A.dur,col:A.col,hit});if(A.p==='arrow')SFX.arrow();else if(A.p==='coin')SFX.coin();else if(A.p==='wave')kendang(0,.18);else if(A.p==='glyph')SFX.fire();else SFX.magic();}}
 function parc(cx,cy,r,a0,a1,col,w=2,life=.18){beams.push({arc:1,cx,cy,r,a0,a1,col,w,t:0,life});}
 function hitFx(id,e,A,crit){const x=e.x,y=e.y,c=A.col;
  switch(A.m||A.p){
- case 'slash':parc(x-6,y,20,-1.2,1.0,c,3);SFX.hit();break;
- case 'slash2':parc(x-6,y-4,20,-1.3,.9,c,3);setTimeout(()=>{if(!e.dead)parc(x-4,y+4,18,-.9,1.3,'#ffffff',3);},70);noise(.05,.06,0,4000);break;
- case 'smash':ring(x,y+18,'#c9a06a',40);burst(x,y+16,'#a0825a',14,3);shake=Math.max(shake,5);noise(.12,.1,0,700);tone(90,.15,'sine',.1,.6);break;
- case 'claw':for(let i=0;i<3;i++)beams.push({x1:x-12+i*8,y1:y-16,x2:x-4+i*8,y2:y+12,t:0,life:.18,col:c,w:3});SFX.hit();break;
- case 'claw3':for(let i=0;i<3;i++)beams.push({x1:x-14+i*9,y1:y-18,x2:x+2+i*9,y2:y+14,t:0,life:.22,col:c,w:4});burst(x,y,'#ffffff',6,2);noise(.08,.08,0,3000);break;
- case 'punch':ring(x,y,'#f4d03f',30);burst(x,y,'#ffe066',12,4);shake=Math.max(shake,4);tone(140,.1,'square',.05,.5);break;
+ case 'slash':parc(x-6,y,20,-1.2,1.0,c,3);SFX.blade();break;
+ case 'slash2':parc(x-6,y-4,20,-1.3,.9,c,3);setTimeout(()=>{if(!e.dead)parc(x-4,y+4,18,-.9,1.3,'#ffffff',3);},70);SFX.blade();setTimeout(SFX.blade,70);break;
+ case 'smash':ring(x,y+18,'#c9a06a',40);burst(x,y+16,'#a0825a',14,3);shake=Math.max(shake,5);SFX.smash();break;
+ case 'claw':for(let i=0;i<3;i++)beams.push({x1:x-12+i*8,y1:y-16,x2:x-4+i*8,y2:y+12,t:0,life:.18,col:c,w:3});SFX.claw();break;
+ case 'claw3':for(let i=0;i<3;i++)beams.push({x1:x-14+i*9,y1:y-18,x2:x+2+i*9,y2:y+14,t:0,life:.22,col:c,w:4});burst(x,y,'#ffffff',6,2);SFX.claw();break;
+ case 'punch':ring(x,y,'#f4d03f',30);burst(x,y,'#ffe066',12,4);shake=Math.max(shake,4);SFX.punch();break;
  case 'rice':burst(x,y,'#f4d03f',10,2);ring(x,y,'#fff3b0',16);break;
- case 'glyph':burst(x,y,'#ff7a1a',16,3);burst(x,y,'#ffd56a',8,2);ring(x,y,'#ff7a1a',24);noise(.1,.06,0,1500);break;
+ case 'glyph':burst(x,y,'#ff7a1a',16,3);burst(x,y,'#ffd56a',8,2);ring(x,y,'#ff7a1a',24);SFX.fire();break;
  case 'wave':ring(x,y,'#f7dc6f',22);ring(x,y,'#f7dc6f',34);break;
  case 'orb':ring(x,y,'#85c1e9',20);parts.push({ring:1,x,y,r:0,R:14,t:0,life:.5,col:'#d6eaf8'});burst(x,y,'#d6eaf8',8,2);break;
- case 'arrow':burst(x,y,'#fff3b0',8,3);beams.push({x1:x-20,y1:y,x2:x+6,y2:y,t:0,life:.12,col:'#ffffff',w:2});break;
+ case 'arrow':burst(x,y,'#fff3b0',8,3);beams.push({x1:x-20,y1:y,x2:x+6,y2:y,t:0,life:.12,col:'#ffffff',w:2});SFX.arrowHit();break;
  case 'tendril':burst(x,y,'#9b59b6',10,2);beams.push({x1:x-6,y1:y-14,x2:x+10,y2:y+6,t:0,life:.15,col:'#e5e7e9',w:2});break;
- case 'coin':burst(x,y,'#f4d03f',10,3);tone(1900,.06,'square',.03);break;}
+ case 'coin':burst(x,y,'#f4d03f',10,3);SFX.coin();break;}
  if(crit){ring(x,y,'#ffdf3a',36);}}
 function updProjs(gdt){for(const p of projs){p.t+=gdt;if(p.t>=p.dur){p.done=1;p.hit();}}projs=projs.filter(p=>!p.done);}
 function projPos(p){const k=Math.min(1,p.t/p.dur);const tx=p.e.x,ty=p.e.y;const arc=(p.k==='coin'||p.k==='rice')?Math.sin(k*Math.PI)*40:p.k==='glyph'?Math.sin(k*Math.PI)*14:0;return{x:p.x0+(tx-p.x0)*k,y:p.y0+(ty-p.y0)*k-arc,k};}
@@ -399,7 +442,56 @@ function riftHTML(){const can=runMax()>=PRESTIGE_AT;const p=S.prest;return `<div
 function openRift(){const can=runMax()>=PRESTIGE_AT;tone(330,.08,'triangle',.04);
  if(!can){modal(`<h2>The Rift is sealed</h2><p>Reach stage ${PRESTIGE_AT} in this run to open the Rift.<br>This run: stage ${runMax()} / ${PRESTIGE_AT}</p><button class="btn grey" onclick="closeModal()">OK</button>`);return;}
  modal(`<h2 style="color:#c79bff">Enter the Rift?</h2>${riftHTML()}<div style="margin-top:12px"><button class="btn grey" onclick="closeModal()">Not yet</button><button class="btn pur" id="goP">Enter the Rift</button></div>`);$('goP').onclick=()=>{closeModal();doPrestige();};}
-function openSettings(){modal(`<h2>Settings</h2><p><button class="btn grey" id="sSnd">Sound: ${S.sound?'On':'Off'}</button></p><p><button class="btn" id="goR">Reset all progress</button></p><button class="btn grey" onclick="closeModal()">Close</button>`);$('sSnd').onclick=()=>{S.sound=!S.sound;save();openSettings();};$('goR').onclick=()=>{modal(`<h2>Reset everything?</h2><p>This deletes your whole save, including Beings.</p><button class="btn grey" onclick="closeModal()">Cancel</button><button class="btn" id="goR2">Reset</button>`);$('goR2').onclick=()=>{try{localStorage.removeItem(SAVE_KEY);}catch(e){}location.reload();};};}
+function openSettings(){modal(`<h2>Settings</h2><p><button class="btn grey" id="sSnd">Sound: ${S.sound?'On':'Off'}</button> <button class="btn grey" id="sMus">Music: ${S.music!==false?'On':'Off'}</button></p><p><button class="btn grey" id="sStory">Replay story</button> <button class="btn grey" id="sTut">Replay tutorial</button></p><p><button class="btn" id="goR">Reset all progress</button></p><button class="btn grey" onclick="closeModal()">Close</button>`);$('sSnd').onclick=()=>{S.sound=!S.sound;save();openSettings();};$('sMus').onclick=()=>{setMusic(S.music===false);openSettings();};$('sStory').onclick=()=>{closeModal();runStory();};$('sTut').onclick=()=>{S.tut=0;S.tutDone=false;save();closeModal();};$('goR').onclick=()=>{modal(`<h2>Reset everything?</h2><p>This deletes your whole save, including Beings.</p><button class="btn grey" onclick="closeModal()">Cancel</button><button class="btn" id="goR2">Reset</button>`);$('goR2').onclick=()=>{try{localStorage.removeItem(SAVE_KEY);}catch(e){}location.reload();};};}
+
+// ================= v2.4: opening story + tutorial =================
+const STORY=[
+ {bg:1,t:'Long ago, the gods of Nusantara sealed the spirit world behind an ancient candi gate.'},
+ {bg:1,hero:1,t:'Centuries later, a young explorer named Bajarawi wandered into the forgotten ruins...'},
+ {bg:1,hero:1,rift:1,t:'He touched a glowing artefact. The seal shattered, and the Rift tore open!'},
+ {bg:4,hero:1,rift:1,foes:1,t:'Spirits poured out: tuyul, pocong, kuntilanak... Bajarawi must gather the heroes of legend and call the gods themselves.'},
+ {title:1,t:'Tap to begin'}];
+let storyI=0,storyT=0,storyRaf=0;
+function runStory(done){const ov=document.createElement('div');ov.id='story';ov.innerHTML='<canvas id="scv"></canvas><div id="sbox"></div><button id="sskip">Skip ›</button>';document.getElementById('app').append(ov);
+ const sc=document.getElementById('scv'),sx=sc.getContext('2d');const SW=200,SH=260;sc.width=SW;sc.height=SH;sx.imageSmoothingEnabled=false;storyI=0;storyT=0;
+ const show=()=>{const s=STORY[storyI];document.getElementById('sbox').innerHTML=s.title?'':`<p>${s.t}</p><small>tap to continue</small>`;storyT=0;if(s.rift){SFX.rift();}else ac()&&tone(330,.15,'sine',.05);};
+ const end=()=>{cancelAnimationFrame(storyRaf);ov.remove();S.introSeen=true;save();done&&done();};
+ ov.onclick=e=>{ac();if(e.target.id==='sskip')return end();storyI++;if(storyI>=STORY.length)return end();show();};
+ let last=performance.now();
+ const frame=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;storyT+=dt;const s=STORY[storyI];sx.setTransform(1,0,0,1,0,0);sx.fillStyle='#05020a';sx.fillRect(0,0,SW,SH);
+  if(s.title){const g=ART.bg_4;if(g){sx.globalAlpha=.5;sx.drawImage(g,(SW-g.width)/2,SH-g.height);sx.globalAlpha=1;}const gate=ART.ui_prestige_on;if(gate)sx.drawImage(gate,(SW-gate.width)/2,40+Math.sin(storyT*2)*3);ptxt(sx,'DIVINE',SW/2,140,3,'#ffd45c');ptxt(sx,'DEPARTURE',SW/2,162,3,'#ffd45c');ptxt(sx,'RIFT OF THE GODS',SW/2,186,1,'#c79bff');if(Math.floor(storyT*2)%2)ptxt(sx,'TAP TO BEGIN',SW/2,225,1,'#ffffff');}
+  else{const g=ART['bg_'+s.bg];const sh=s.rift&&storyT<1.2?Math.round((Math.random()-.5)*6):0;if(g)sx.drawImage(g,(SW-g.width)/2+sh,SH-g.height-20);
+   if(s.rift){const r=Math.min(1,storyT/1.2);sx.globalAlpha=.35+.25*Math.sin(storyT*5);pdisc(sx,100,110,Math.round(10+r*30),'#7d3cff');sx.globalAlpha=.6;pdisc(sx,100,110,Math.round(4+r*14),'#e2d4ff');sx.globalAlpha=1;if(storyT<.25){sx.fillStyle='#fff';sx.globalAlpha=1-storyT*4;sx.fillRect(0,0,SW,SH);sx.globalAlpha=1;}}
+   if(s.hero){const h=ART.h_hiro_0;if(h){const wx=storyI===1?Math.min(70,-20+storyT*60):70;sx.drawImage(storyI===2&&ART.h_hiro_hurt?ART.h_hiro_hurt:h,Math.round(wx),170-h.height);}}
+   if(s.foes){['e_tuyul_0','e_pocong_0','e_kuntilanak_0'].forEach((k,i)=>{const im=ART[k];if(!im)return;const a=Math.min(1,Math.max(0,storyT*2-i*.4));sx.globalAlpha=a;sx.drawImage(im,120+i*22,172-im.height-i*6);});sx.globalAlpha=1;}
+   if(!s.rift&&storyI===0){for(let i=0;i<12;i++){sx.fillStyle='#ffd45c';sx.globalAlpha=.5+.5*Math.sin(storyT*3+i);sx.fillRect((i*37+storyT*8)%SW,(i*53)%120+20,1,1);}sx.globalAlpha=1;}}
+  storyRaf=requestAnimationFrame(frame);};
+ show();storyRaf=requestAnimationFrame(frame);}
+// ---- tutorial ----
+const TUT=[
+ {id:'tap',el:'#cv',t:'Tap the battlefield to strike the spirits yourself!',until:()=>tapCount>=6},
+ {id:'lvl',el:'#list .row .btn',t:'Spend gold to level up Bajarawi. Your taps hit harder.',until:()=>S.run.tapLvl>=2},
+ {id:'unlock',el:'#list .row.locked .btn',t:'Recruit your first hero! Heroes fight on their own.',until:()=>Object.keys(S.run.heroes).length>0,wait:()=>S.run.gold>=20},
+ {id:'idle',t:'Level up heroes to get stronger. Every 25 levels doubles their power. They keep earning gold while you are away!',ok:1},
+ {id:'boss',t:'Every 10th stage is an elite and every 50th a chapter boss. Beat them before the timer runs out. If you lose, press Challenge Boss when you are stronger.',ok:1},
+ {id:'rift',el:'#pbtn',t:'The Rift is open! Tap the gate to prestige: you earn Rift Crystals and +50% gold forever.',until:()=>S.prest>0,wait:()=>runMax()>=PRESTIGE_AT},
+ {id:'being',el:'#tabs button[data-t="beings"]',t:'Spend your Rift Crystal to call a god from beyond the Rift!',until:()=>!!S.being,wait:()=>S.crystals>0},
+];
+let tutEl=null,tutHL=null;
+function tutStep(){S.tut=S.tut||0;return TUT[S.tut];}
+function tutTick(){if(document.getElementById('story')||S.tutDone)return;const st=tutStep();if(!st){S.tutDone=true;hideTut();save();return;}
+ if(st.wait&&!st.wait()){hideTut();return;}
+ if(st.until&&st.until()){S.tut++;save();hideTut();return;}
+ showTut(st);}
+function showTut(st){if(!tutEl){tutEl=document.createElement('div');tutEl.id='tut';document.getElementById('app').append(tutEl);}
+ if(tutEl.dataset.id!==st.id){tutEl.dataset.id=st.id;tutEl.innerHTML=`<p>${st.t}</p>${st.ok?'<button class="btn" id="tutok">Got it</button>':''}<button id="tutskip">skip tutorial</button>`;
+  if(st.ok)document.getElementById('tutok').onclick=()=>{S.tut++;save();hideTut();};
+  document.getElementById('tutskip').onclick=()=>{S.tutDone=true;save();hideTut();};tone(660,.08,'sine',.04);}
+ tutEl.style.display='block';const target=st.el?document.querySelector(st.el):null;
+ if(tutHL&&tutHL!==target)tutHL.classList.remove('tut-hl');tutHL=target;if(target)target.classList.add('tut-hl');
+ const r=target?target.getBoundingClientRect():null,ar=document.getElementById('app').getBoundingClientRect();
+ if(r&&r.top-ar.top>ar.height*.55)tutEl.style.top=Math.max(4,r.top-ar.top-tutEl.offsetHeight-10)+'px';else if(r)tutEl.style.top=Math.min(ar.height-tutEl.offsetHeight-4,r.bottom-ar.top+10)+'px';else tutEl.style.top='38%';}
+function hideTut(){if(tutEl){tutEl.style.display='none';tutEl.dataset.id='';}if(tutHL){tutHL.classList.remove('tut-hl');tutHL=null;}}
 
 // ================= DRAW (pixel art) =================
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');let DPR=1;
@@ -699,13 +791,14 @@ function offline(){const now=Date.now();const sec=Math.min(8*3600,(now-(S.last||
 // ================= LOOP =================
 let lastT=performance.now(),acc=0,uiT=0;
 const SPEED=+(new URLSearchParams(location.search).get('speed')||1);
-function loop(now){let dt=Math.min(.1,(now-lastT)/1000);lastT=now;perf=now;dt*=SPEED;update(dt);draw();uiT+=dt;if(ui.dirty||uiT>.35){uiT=0;if(ui.dirty)render();else softRefresh();}topUI();requestAnimationFrame(loop);}
+function loop(now){let dt=Math.min(.1,(now-lastT)/1000);lastT=now;perf=now;dt*=SPEED;update(dt);draw();uiT+=dt;if(ui.dirty||uiT>.35){uiT=0;if(ui.dirty)render();else softRefresh();}topUI();if((tutTickT=(tutTickT||0)+dt)>.3){tutTickT=0;tutTick();}requestAnimationFrame(loop);}
+let tutTickT=0;
 function softRefresh(){// re-render list only when affordability changed
  const sig=[...document.querySelectorAll('#list .btn')].map(b=>b.disabled?0:1).join('');const nowSig=sigCalc();if(nowSig!==ui.sig){ui.sig=nowSig;render();}}
 function sigCalc(){const r=S.run;let s=''+(r.gold>=costN(tapCostF,r.tapLvl,ui.x,r.gold).c)+(r.gold>=critCostF(r.critLvl))+(r.gold>=spdCostF(r.spdLvl));HEROES.forEach(h=>{const lv=r.heroes[h.id]||0;s+=lv?(r.gold>=costN(L=>heroCost(h,L),lv,ui.x,r.gold).c?1:0):(r.gold>=h.cost?1:0);});return s+ui.tab+S.crystals;}
 window.addEventListener('resize',resize);
 setInterval(save,5000);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});
-loadArt().then(()=>{load();$('snd').textContent=S.sound?'🔊':'🔈';resize();buildTeam();spawnStage();offline();requestAnimationFrame(loop);});
+loadArt().then(()=>{load();if(!S.introSeen&&!localStorage.getItem('dd_skip_story'))setTimeout(()=>runStory(()=>{}),50);$('snd').textContent=S.sound?'🔊':'🔈';resize();buildTeam();spawnStage();offline();requestAnimationFrame(loop);});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 window.__k={get projs(){return projs},build:()=>{heroesF=[];buildTeam();},spawn:()=>{spawnStage();},being,S,get enemies(){return enemies},get heroes(){return heroesF},doTap,buy,save,doPrestige,teamDps};
 </script>
