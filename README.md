@@ -18,3 +18,5 @@ An offline idle RPG built on Indonesian folklore. While exploring old candi ruin
 ## Play offline
 - **iPhone / iPad:** open the link in Safari once → Share → Add to Home Screen.
 - **Android / PC:** open in Chrome → menu → Install app.
+
+Art: pixel art generated with Google Gemini from Boss's prompts, cleaned up and sized for the game (art/ folder).
