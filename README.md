@@ -13,7 +13,7 @@ An offline idle RPG built on Indonesian folklore. While exploring old candi ruin
 - **Rift (prestige):** from stage 50 in a run, reset for Rift Crystals (1 per 50 stages reached), +50% gold forever, starting gold and a Rift Rush through early stages.
 - **Beings:** spend Crystals to call Garuda, Batara Guru, Nyi Roro Kidul or Antaboga. They float above the battle with huge skills. Extra Crystals level them up; taps charge their skill.
 - Your heroes keep earning gold while the game is closed (up to 8 hours).
-- Keys on PC: Space = tap, 1–4 = tabs.
+- **PC mode** (wide screens): big arena with a sidebar. Keys: Space = tap, 1–3 = tabs, Q/W/E/R = buy x1/x5/x10/x20, P = Rift, B = Challenge Boss, M = music, F = fullscreen. Hover heroes and enemies for info.
 
 ## Play offline
 - **iPhone / iPad:** open the link in Safari once → Share → Add to Home Screen.
